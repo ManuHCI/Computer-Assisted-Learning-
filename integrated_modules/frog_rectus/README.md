@@ -6,14 +6,16 @@ reviewed.
 
 ## Main learning sections
 
-* Theory and practical guidance with four complete experiment settings
+* Theory and practical guidance with five complete experiment settings
 * Responsive virtual organ bath on laptop, desktop and projection displays
 * Manual final bath concentration entry with molar and mass units
 * Retained kymograph which continues beyond four recordings
 * Horizontal review of every old response
 * Annotated PNG export with dose, response percentage, height and y axis
 * ACh dose response curve using a monotonic saturable Hill model
-* Competitive nicotinic blockade by d tubocurarine
+* Competitive nicotinic blockade by d tubocurarine, a rightward shift
+* Cholinesterase inhibition by physostigmine, a leftward shift
+* Both shifts plotted on one axis for direct comparison
 * Unknown ACh concentration by interpolation, three point and four point assay
 
 ## Scientific calibration
@@ -30,6 +32,16 @@ bath concentrations. They are not stock bottle concentrations.
 Atropine is not offered as the antagonist in the frog rectus practical because
 the response is mediated by skeletal muscle nicotinic Nm receptors. d
 Tubocurarine is used for the competitive antagonism experiment.
+
+Physostigmine is modelled as a cholinesterase inhibitor and not as an agonist.
+It has an Emax of zero and cannot be added as a bath agonist, so it produces no
+contracture by itself. It acts only by dividing the apparent EC50 of an agonist
+that is a cholinesterase substrate. The leftward shift saturates at eight fold
+with a half maximal potentiating concentration of 30 nanomolar, because
+cholinesterase inhibition cannot exceed completion. The shift is also selective:
+acetylcholine is fully protected, succinylcholine only partly, and carbachol and
+nicotine almost not at all, since they are not substrates of tissue
+acetylcholinesterase. These are teaching calibrations.
 
 ## Run from source
 

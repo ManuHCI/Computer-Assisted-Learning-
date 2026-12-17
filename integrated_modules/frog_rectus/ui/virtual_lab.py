@@ -7,7 +7,7 @@ from ..qt_compat import (
 )
 from ..simulation import (
     DRUG_LIBRARY, ExperimentState, get_agonists, get_antagonists,
-    dose_to_display, response_height_mm,
+    get_potentiators, dose_to_display, response_height_mm,
     generate_contraction_curve, generate_wash_curve,
 )
 from .concentration_input import ConcentrationInput
@@ -105,14 +105,43 @@ class VirtualLabScreen(QWidget):
         self.add_antag_button.clicked.connect(self.add_antagonist)
         antagonist_layout.addWidget(self.add_antag_button, 2, 0, 1, 2)
         antag_note = QLabel(
-            "d Tubocurarine blocks nicotinic Nm receptors competitively. "
-            "Atropine is not used because muscarinic blockade does not give "
-            "a meaningful shift of this skeletal muscle ACh response."
+            "d Tubocurarine competitively blocks nicotinic Nm receptors and "
+            "shifts the ACh curve to the RIGHT. Emax is still reachable. "
+            "Atropine is muscarinic and is not used here."
         )
         antag_note.setWordWrap(True)
+        antag_note.setMinimumHeight(60)
         antag_note.setStyleSheet("color: #5D4037; font-size: 10px;")
         antagonist_layout.addWidget(antag_note, 3, 0, 1, 2)
         left_layout.addWidget(antagonist_group)
+
+        potentiator_group = QGroupBox("Anticholinesterase pre-incubation")
+        potentiator_layout = QGridLayout(potentiator_group)
+        potentiator_layout.addWidget(QLabel("Agent"), 0, 0)
+        self.potent_combo = QComboBox()
+        self.potent_combo.addItem("None")
+        self.potent_combo.addItems(list(get_potentiators().keys()))
+        potentiator_layout.addWidget(self.potent_combo, 0, 1)
+        potentiator_layout.addWidget(QLabel("Concentration"), 1, 0)
+        self.potent_input = ConcentrationInput(
+            "100", "nM", include_mass_units=False
+        )
+        potentiator_layout.addWidget(self.potent_input, 1, 1)
+        self.add_potent_button = QPushButton("Apply pre-incubation")
+        self.add_potent_button.setProperty("secondary", True)
+        self.add_potent_button.clicked.connect(self.add_potentiator)
+        potentiator_layout.addWidget(self.add_potent_button, 2, 0, 1, 2)
+        potent_note = QLabel(
+            "Physostigmine inhibits cholinesterase. It is not an agonist and "
+            "gives no contracture by itself. By protecting the added ACh from "
+            "hydrolysis it shifts the ACh curve to the LEFT. Carbachol and "
+            "nicotine are not esterase substrates, so they are not potentiated."
+        )
+        potent_note.setWordWrap(True)
+        potent_note.setMinimumHeight(78)
+        potent_note.setStyleSheet("color: #00695C; font-size: 10px;")
+        potentiator_layout.addWidget(potent_note, 3, 0, 1, 2)
+        left_layout.addWidget(potentiator_group)
 
         action_group = QGroupBox("Experiment actions")
         action_layout = QVBoxLayout(action_group)
@@ -219,9 +248,22 @@ class VirtualLabScreen(QWidget):
 
         self.organ_bath.set_drug(drug_name, drug.color)
         self.graph.add_marker(f"{record_label} {drug_name} {dose_text}", drug.color)
+        pretreatments = []
+        if self.state.potentiator_name and self.state.potentiator_conc > 0:
+            pretreatments.append(
+                f"{self.state.potentiator_name} "
+                f"{dose_to_display(self.state.potentiator_conc)}"
+            )
+        if self.state.antagonist_name and self.state.antagonist_conc > 0:
+            pretreatments.append(
+                f"{self.state.antagonist_name} "
+                f"{dose_to_display(self.state.antagonist_conc)}"
+            )
+        note = "Final bath concentration"
+        if pretreatments:
+            note += "; after " + " and ".join(pretreatments)
         self.graph.add_measurement(
-            record_label, f"{drug_name} {dose_text}", response, height,
-            "Final bath concentration"
+            record_label, f"{drug_name} {dose_text}", response, height, note
         )
         self.graph.export_notes = (
             "Educational Hill model. ACh EC50 is calibrated to 3 µM for this "
@@ -258,7 +300,79 @@ class VirtualLabScreen(QWidget):
             f"Pre-incubated with {name} {dose_text}. Allow the stated contact "
             "period before giving ACh."
         )
+        self._log_shift()
         self.status_label.setText(f"{name} {dose_text} is present in the bath.")
+
+    def add_potentiator(self):
+        name = self.potent_combo.currentText()
+        if name == "None":
+            self.state.potentiator_name = None
+            self.state.potentiator_conc = 0.0
+            self.log(
+                "Anticholinesterase cleared. Use full reset for a fresh "
+                "control series."
+            )
+            self.status_label.setText("No anticholinesterase is selected.")
+            return
+        try:
+            concentration = self.potent_input.molar()
+            self.state.add_potentiator(name, concentration)
+        except (ValueError, OverflowError) as exc:
+            QMessageBox.warning(
+                self, "Invalid anticholinesterase concentration", str(exc)
+            )
+            return
+        dose_text = dose_to_display(concentration)
+        self.graph.add_marker(f"Pre-incubation {name} {dose_text}",
+                              DRUG_LIBRARY[name].color)
+        self.log(
+            f"Pre-incubated with {name} {dose_text}. No contracture is "
+            "expected from the anticholinesterase itself. Allow the stated "
+            "contact period before giving ACh."
+        )
+        self._log_shift()
+        self.status_label.setText(f"{name} {dose_text} is present in the bath.")
+
+    def _log_shift(self):
+        """Report the apparent EC50 and the direction of the expected shift."""
+        agonist_name = self.agonist_combo.currentText()
+        try:
+            summary = self.state.shift_summary(agonist_name)
+        except ValueError:
+            return
+        direction = summary["direction"]
+        if direction == "none":
+            self.log(
+                f"Net effect on the {agonist_name} curve: no appreciable "
+                "shift at the present pre-incubation concentrations."
+            )
+            return
+        if direction == "left":
+            factor = 1.0 / summary["net_ratio"]
+            self.log(
+                f"Expected {factor:.1f} fold LEFT shift of the {agonist_name} "
+                f"curve. Apparent EC50 "
+                f"{dose_to_display(summary['apparent_ec50'])} against a "
+                f"control of {dose_to_display(summary['control_ec50'])}. "
+                "Emax is unchanged, so this is potentiation and not agonism."
+            )
+        else:
+            factor = summary["net_ratio"]
+            self.log(
+                f"Expected {factor:.1f} fold RIGHT shift of the "
+                f"{agonist_name} curve. Apparent EC50 "
+                f"{dose_to_display(summary['apparent_ec50'])} against a "
+                f"control of {dose_to_display(summary['control_ec50'])}. "
+                "Emax is still reachable, so the blockade is surmountable."
+            )
+        if summary["dose_ratio"] > 1.05 and summary["potentiation_ratio"] > 1.05:
+            self.log(
+                f"Both agents are present. Blockade dose ratio "
+                f"{summary['dose_ratio']:.1f} fold right against "
+                f"{summary['potentiation_ratio']:.1f} fold left from "
+                "cholinesterase inhibition. This is the basis of "
+                "anticholinesterase reversal of a non depolarising blocker."
+            )
 
     def wash_tissue(self):
         if self._anim_timer.isActive():
@@ -285,6 +399,8 @@ class VirtualLabScreen(QWidget):
             return
         self._anim_timer.stop()
         self.state.full_reset()
+        self.antag_combo.setCurrentIndex(0)
+        self.potent_combo.setCurrentIndex(0)
         self.record_count = 0
         self.organ_bath.set_contraction(0)
         self.organ_bath.clear_drug()

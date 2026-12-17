@@ -17,7 +17,12 @@ is reached.</p>
   <li>The muscle has nicotinic Nm receptors.</li>
   <li>Bath applied acetylcholine produces a slow and measurable contracture.</li>
   <li>The response is suitable for studying concentration response relation.</li>
-  <li>The preparation can demonstrate competitive blockade by d tubocurarine.</li>
+  <li>The preparation can demonstrate competitive blockade by d tubocurarine,
+  which shifts the ACh curve to the right.</li>
+  <li>The preparation can demonstrate potentiation by physostigmine, which
+  shifts the ACh curve to the left.</li>
+  <li>The two opposite shifts on one tissue show clearly that a drug can change
+  the potency of an agonist in either direction.</li>
   <li>Known responses can be used to estimate an unknown ACh concentration.</li>
 </ul>
 
@@ -147,7 +152,7 @@ little information because the response has already reached the ceiling.</p>
 """,
     },
     {
-        "title": "Practical 3 Competitive antagonism",
+        "title": "Practical 3 Competitive antagonism, right shift",
         "content": """
 <h2 style="color:#0D47A1;">Practical Setting 3: d Tubocurarine Antagonism</h2>
 <p><b>Aim:</b> To demonstrate competitive antagonism of ACh by d tubocurarine on
@@ -177,9 +182,99 @@ blocker of this ACh contracture.</p>
 """,
     },
     {
-        "title": "Practical 4 Unknown ACh bioassay",
+        "title": "Practical 4 Physostigmine potentiation, left shift",
         "content": """
-<h2 style="color:#0D47A1;">Practical Setting 4: Estimate Unknown ACh Concentration</h2>
+<h2 style="color:#0D47A1;">Practical Setting 4: Physostigmine Potentiation</h2>
+<p><b>Aim:</b> To demonstrate potentiation of the acetylcholine contracture by
+physostigmine on frog rectus abdominis, and to compare the direction of this
+shift with that produced by d tubocurarine.</p>
+
+<h3 style="color:#1565C0;">Principle</h3>
+<p>Acetylcholine added to the organ bath is destroyed by cholinesterase present
+in and around the tissue. Only a part of the added acetylcholine therefore
+reaches the nicotinic Nm receptors. Physostigmine, also called eserine, is a
+reversible carbamate inhibitor of cholinesterase. When physostigmine is present,
+less acetylcholine is hydrolysed, so a greater fraction of each added dose
+reaches the receptors. A smaller added concentration is now enough to produce
+the same response. The apparent EC50 falls and the concentration response curve
+moves to the <b>left</b>.</p>
+
+<p style="background:#E0F2F1; padding:10px; border-radius:6px;">
+<b>Important:</b> Physostigmine is <b>not an agonist</b>. It does not combine
+with the nicotinic receptor and it does not produce a contracture by itself.
+It acts on the enzyme. The response seen is always the response to the
+acetylcholine that was added. This is <b>potentiation</b>, not stimulation.
+</p>
+
+<p><b>Control curve:</b> First record the acetylcholine concentration response
+curve without any pretreatment. Keep contact time, cycle time and resting
+tension the same.</p>
+
+<p><b>Physostigmine curve:</b></p>
+<ol>
+  <li>Wash the tissue and allow it to return to a stable baseline.</li>
+  <li>Select Physostigmine in the anticholinesterase pre incubation section.</li>
+  <li>Enter its final bath concentration, for example 100 nanomolar.</li>
+  <li>Apply pre incubation and allow the same contact period every time.</li>
+  <li>Observe that the baseline does not rise. No contracture occurs.</li>
+  <li>Repeat the acetylcholine concentration response curve.</li>
+  <li>Compare the apparent EC50 and the Emax with the control curve.</li>
+</ol>
+
+<p><b>Expected result:</b> The acetylcholine curve shifts to the left in a
+nearly parallel manner. Emax does not increase, because the number of receptors
+and the contractile capacity of the muscle have not changed. The shift is dose
+dependent but it <b>saturates</b>. Once cholinesterase is completely inhibited,
+a further increase in physostigmine cannot protect any more acetylcholine, so no
+further leftward shift is obtained.</p>
+
+<h3 style="color:#1565C0;">Comparing the two directions</h3>
+<table border="1" cellpadding="6" cellspacing="0"
+       style="border-collapse:collapse; font-size:13px;">
+  <tr style="background:#EAF4FF;">
+    <th>Feature</th><th>Physostigmine</th><th>d Tubocurarine</th>
+  </tr>
+  <tr><td>Site of action</td><td>Cholinesterase enzyme</td>
+      <td>Nicotinic Nm receptor</td></tr>
+  <tr><td>Mechanism</td><td>Prevents hydrolysis of ACh</td>
+      <td>Competes with ACh for the receptor</td></tr>
+  <tr><td>Shift of ACh curve</td><td><b>Left</b></td><td><b>Right</b></td></tr>
+  <tr><td>Apparent EC50</td><td>Decreased</td><td>Increased</td></tr>
+  <tr><td>Emax</td><td>Unchanged</td><td>Unchanged, still reachable</td></tr>
+  <tr><td>Effect by itself</td><td>No contracture</td><td>No contracture</td></tr>
+  <tr><td>Property altered</td><td>Apparent potency of ACh</td>
+      <td>Apparent potency of ACh</td></tr>
+</table>
+
+<h3 style="color:#1565C0;">Selectivity: a useful check</h3>
+<p>Physostigmine potentiates acetylcholine strongly because acetylcholine is the
+natural ester substrate of cholinesterase. Carbachol is a carbamate ester and is
+resistant to cholinesterase, so its curve is hardly shifted. Nicotine is not an
+ester at all and is not shifted. Succinylcholine is hydrolysed mainly by plasma
+butyrylcholinesterase rather than by tissue acetylcholinesterase, so it shows
+only a small shift. If a leftward shift were due to an action on the receptor,
+every agonist would be potentiated equally. The fact that only acetylcholine is
+strongly potentiated proves that the site of action is the enzyme.</p>
+
+<h3 style="color:#1565C0;">Both drugs together</h3>
+<p>If physostigmine is added to a tissue already blocked by d tubocurarine, the
+acetylcholine response is partly restored. The two shifts act on the same
+apparent EC50 in opposite directions. This is the laboratory basis of the
+clinical use of an anticholinesterase such as neostigmine to reverse the block
+produced by a non depolarising neuromuscular blocker.</p>
+
+<p><b>Common errors:</b> Do not record the physostigmine curve before washing
+out the previous dose. Do not expect a rise in the baseline after physostigmine
+alone. Do not report an increase in Emax, because potentiation changes the
+position of the curve and not its ceiling. Do not use a very high physostigmine
+concentration and expect a proportionally larger shift, because the effect
+saturates.</p>
+""",
+    },
+    {
+        "title": "Practical 5 Unknown ACh bioassay",
+        "content": """
+<h2 style="color:#0D47A1;">Practical Setting 5: Estimate Unknown ACh Concentration</h2>
 <p><b>Aim:</b> To estimate the concentration of a coded acetylcholine chloride
 sample by comparing its tissue response with known standards.</p>
 

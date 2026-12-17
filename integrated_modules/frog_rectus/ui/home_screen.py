@@ -14,10 +14,11 @@ class HomeScreen(QWidget):
     navigate = Signal(str)
 
     BUTTONS = [
-        ("theory", "Theory and Practical", "Simple notes and four guided experiment settings"),
+        ("theory", "Theory and Practical", "Simple notes and five guided experiment settings"),
         ("virtual_lab", "Virtual Experiment Lab", "Organ bath setup with retained kymograph recording"),
         ("drc", "Dose Response Curve", "ACh and agonist curves on a semi log scale"),
-        ("antagonism", "Antagonism Study", "d Tubocurarine competitive blockade demonstration"),
+        ("antagonism", "Antagonism and Potentiation",
+         "Physostigmine shifts the ACh curve left, d tubocurarine shifts it right"),
         ("unknown", "Unknown ACh Bioassay", "Interpolation, three point and four point methods"),
         ("settings", "Settings", "Display and experiment preferences"),
     ]

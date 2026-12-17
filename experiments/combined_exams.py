@@ -455,6 +455,14 @@ FROG_DRUGS = {
 }
 FROG_DRUG_OPTIONS = list(FROG_DRUGS.keys())
 
+# Curve shift factors applied to the apparent EC50.
+# A factor above 1 moves the curve to the RIGHT  (competitive blockade).
+# A factor below 1 moves the curve to the LEFT   (cholinesterase inhibition).
+SHIFT_RIGHT_DTC = 8.0
+SHIFT_LEFT_PHYSO = 0.16
+# Physostigmine applied to a tissue already blocked by d-tubocurarine.
+SHIFT_DTC_PLUS_PHYSO = SHIFT_RIGHT_DTC * SHIFT_LEFT_PHYSO
+
 
 def frog_question(prompt, answer, options, curves, explanation):
     return {"prompt": prompt, "answer": answer, "options": options,
@@ -510,6 +518,100 @@ FROG_QUESTION_BANK = [
                    "Tachyphylaxis", "Inverse agonism"],
                   [("ACh control", "Acetylcholine", 1.0), ("ACh after d-Tubocurarine", "Acetylcholine", 12.0)],
                   "Competitive blockade can be overcome by increasing agonist concentration."),
+
+    # ---- Physostigmine: leftward shift of the ACh curve ----
+    frog_question("What change is produced by physostigmine on the ACh curve?",
+                  "Parallel leftward shift without a rise in Emax",
+                  ["Parallel leftward shift without a rise in Emax",
+                   "Parallel rightward shift without reduced Emax",
+                   "Leftward shift with a higher Emax",
+                   "Reduced Emax without any shift"],
+                  [("ACh alone", "Acetylcholine", 1.0),
+                   ("ACh + Physostigmine", "Acetylcholine", SHIFT_LEFT_PHYSO)],
+                  "Physostigmine inhibits cholinesterase, so less of the added ACh is "
+                  "hydrolysed and more reaches the Nm receptors. The apparent EC50 falls "
+                  "and the curve moves left. Emax does not rise, because the number of "
+                  "receptors and the contractile capacity are unchanged."),
+    frog_question("Identify the drug producing the parallel leftward shift of the ACh curve.",
+                  "Physostigmine",
+                  ["Physostigmine", "d-Tubocurarine", "Atropine", "Hexamethonium"],
+                  [("ACh alone", "Acetylcholine", 1.0),
+                   ("ACh + unknown pretreatment", "Acetylcholine", SHIFT_LEFT_PHYSO)],
+                  "A leftward shift of the ACh curve on frog rectus is produced by an "
+                  "anticholinesterase. Physostigmine is the reversible carbamate "
+                  "inhibitor used in this practical."),
+    frog_question("By what mechanism does physostigmine shift the ACh curve to the left?",
+                  "It inhibits cholinesterase and protects ACh from hydrolysis",
+                  ["It inhibits cholinesterase and protects ACh from hydrolysis",
+                   "It directly stimulates nicotinic Nm receptors",
+                   "It increases the number of nicotinic receptors",
+                   "It increases calcium release from the sarcoplasmic reticulum"],
+                  [("ACh alone", "Acetylcholine", 1.0),
+                   ("ACh + Physostigmine", "Acetylcholine", SHIFT_LEFT_PHYSO)],
+                  "Physostigmine acts on the enzyme, not on the receptor. More of each "
+                  "added dose survives to reach the receptor, so a smaller dose suffices."),
+    frog_question("Physostigmine alone is added to the bath. What is the expected response?",
+                  "No contracture, because it is not an agonist",
+                  ["No contracture, because it is not an agonist",
+                   "A contracture equal to the maximum ACh response",
+                   "A small contracture followed by block",
+                   "Relaxation below the baseline"],
+                  [("ACh alone", "Acetylcholine", 1.0),
+                   ("ACh + Physostigmine", "Acetylcholine", SHIFT_LEFT_PHYSO)],
+                  "Physostigmine has no action on the nicotinic receptor. It only "
+                  "potentiates acetylcholine that has been added. Potentiation is not "
+                  "the same as stimulation."),
+    frog_question("Which agonist is NOT potentiated by physostigmine on frog rectus?",
+                  "Carbachol",
+                  ["Carbachol", "Acetylcholine", "Methacholine", "Succinylcholine"],
+                  [("Carbachol alone", "Carbachol", 1.0),
+                   ("Carbachol + Physostigmine", "Carbachol", 0.95)],
+                  "Carbachol is a carbamate ester and is resistant to cholinesterase, so "
+                  "protecting it from hydrolysis is not possible. Only cholinesterase "
+                  "substrates such as ACh are potentiated. This selectivity proves the "
+                  "site of action is the enzyme and not the receptor."),
+    frog_question("Physostigmine and d-Tubocurarine both leave Emax unchanged. Which property do they alter?",
+                  "Apparent potency of acetylcholine",
+                  ["Apparent potency of acetylcholine", "Efficacy of acetylcholine",
+                   "Intrinsic activity of acetylcholine", "Resting tension of the muscle"],
+                  [("ACh + Physostigmine", "Acetylcholine", SHIFT_LEFT_PHYSO),
+                   ("ACh alone", "Acetylcholine", 1.0),
+                   ("ACh + d-Tubocurarine", "Acetylcholine", SHIFT_RIGHT_DTC)],
+                  "Both agents move the curve horizontally and change the apparent EC50. "
+                  "The ceiling of the curve is the same, so efficacy is unaltered."),
+    frog_question("Three curves are shown. Which pretreatment produced the leftmost curve?",
+                  "Physostigmine",
+                  ["Physostigmine", "d-Tubocurarine", "Atropine", "No pretreatment"],
+                  [("Curve A", "Acetylcholine", SHIFT_LEFT_PHYSO),
+                   ("Curve B", "Acetylcholine", 1.0),
+                   ("Curve C", "Acetylcholine", SHIFT_RIGHT_DTC)],
+                  "The leftmost curve has the lowest apparent EC50, which is produced by "
+                  "cholinesterase inhibition with physostigmine. The rightmost curve is "
+                  "the tubocurarine blocked curve."),
+    frog_question("Physostigmine is added to a tissue already blocked by d-Tubocurarine. What is seen?",
+                  "The ACh curve moves back towards the control position",
+                  ["The ACh curve moves back towards the control position",
+                   "The ACh curve shifts further to the right",
+                   "Emax is permanently abolished",
+                   "The tissue no longer responds to ACh"],
+                  [("ACh control", "Acetylcholine", 1.0),
+                   ("ACh + d-Tubocurarine", "Acetylcholine", SHIFT_RIGHT_DTC),
+                   ("ACh + d-Tubocurarine + Physostigmine", "Acetylcholine",
+                    SHIFT_DTC_PLUS_PHYSO)],
+                  "The two agents act in opposite directions on the same apparent EC50, "
+                  "so the blockade is partly reversed. This is the laboratory basis of "
+                  "the clinical reversal of a non-depolarising blocker by neostigmine."),
+    frog_question("Increasing physostigmine beyond a point gives no further leftward shift. Why?",
+                  "Cholinesterase inhibition is already complete",
+                  ["Cholinesterase inhibition is already complete",
+                   "The nicotinic receptors become desensitised",
+                   "Physostigmine starts to block the receptor",
+                   "Acetylcholine becomes unstable in the bath"],
+                  [("ACh alone", "Acetylcholine", 1.0),
+                   ("ACh + Physostigmine", "Acetylcholine", SHIFT_LEFT_PHYSO),
+                   ("ACh + higher Physostigmine", "Acetylcholine", SHIFT_LEFT_PHYSO * 0.9)],
+                  "Once the enzyme is fully inhibited no further acetylcholine can be "
+                  "protected, so the potentiation saturates."),
 ]
 
 

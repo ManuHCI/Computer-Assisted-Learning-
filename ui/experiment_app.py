@@ -97,7 +97,9 @@ THEORY
 
 Frog rectus abdominis is a skeletal muscle preparation. Acetylcholine activates nicotinic muscle receptors and produces contraction. Within the useful range, increasing concentration produces an increasing response. At higher concentrations the response approaches a maximum because the available response capacity becomes saturated.
 
-The simulator uses a standard sigmoid concentration response relation. The displayed response is based on the final molar concentration in the organ bath. Physostigmine can enhance the effect of acetylcholine by reducing its breakdown. A competitive nicotinic blocker shifts the concentration response curve to the right.
+The simulator uses a standard sigmoid concentration response relation. The displayed response is based on the final molar concentration in the organ bath.
+
+Two pretreatments move the acetylcholine curve in opposite directions along the dose axis. Physostigmine inhibits cholinesterase, so less of the added acetylcholine is destroyed and more reaches the nicotinic Nm receptors. The apparent EC50 falls and the curve shifts to the LEFT. d-Tubocurarine competes with acetylcholine at the Nm receptor. The apparent EC50 rises and the curve shifts to the RIGHT. Neither agent produces a contracture by itself and neither changes Emax, so both alter the apparent potency of acetylcholine and not its efficacy.
 
 EXPERIMENTAL SETUP
 
@@ -112,7 +114,9 @@ PRACTICAL PROCEDURE
 5. Wash the tissue and keep the same contact time and cycle time.
 6. Repeat increasing concentrations until a near maximal response is obtained.
 7. Plot log concentration on the horizontal axis and percentage response on the vertical axis.
-8. Save the labelled tracing when the required observations are complete.
+8. Repeat the whole series after pre incubation with physostigmine and again after pre incubation with d-tubocurarine, keeping the contact period the same.
+9. Plot all three curves on one graph and read the apparent EC50 of each. Confirm that the three curves share the same Emax.
+10. Save the labelled tracing when the required observations are complete.
 
 UNKNOWN CONCENTRATION
 

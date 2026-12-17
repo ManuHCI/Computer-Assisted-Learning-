@@ -41,6 +41,27 @@ class DRCPlotWidget(QWidget):
         self.curves = []
         self.update()
 
+    def _log_range(self):
+        """Return the log concentration limits that fit every plotted curve.
+
+        The range has to adapt.  Physostigmine moves the acetylcholine curve to
+        the left and d-tubocurarine moves it to the right, so a fixed axis
+        would cut the foot off one curve and the plateau off the other.
+        """
+        default_min, default_max = -8, -3
+        logs = [log_dose for _, _, points in self.curves
+                for log_dose, _ in points]
+        if not logs:
+            return default_min, default_max
+        low = int(math.floor(min(logs)))
+        high = int(math.ceil(max(logs)))
+        # Keep the familiar teaching window unless a curve needs more room.
+        low = min(low, default_min)
+        high = max(high, default_max)
+        if high - low < 2:
+            high = low + 2
+        return low, high
+
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
@@ -76,18 +97,16 @@ class DRCPlotWidget(QWidget):
             p.drawText(QRectF(0, gy - 8, ml - 8, 16),
                       Qt.AlignRight | Qt.AlignVCenter, f"{val}%")
 
-        # X-axis: log concentrations
-        log_min, log_max = -8, -3
+        # X-axis: log concentrations, sized to the curves on screen
+        log_min, log_max = self._log_range()
+        decade_labels = {
+            -9: "1nM", -8: "10nM", -7: "100nM",
+            -6: "1µM", -5: "10µM", -4: "100µM", -3: "1mM",
+        }
         for log_val in range(log_min, log_max + 1):
             frac = (log_val - log_min) / (log_max - log_min)
             gx = ml + pw * frac
-            label = f"10^{log_val}"
-            if log_val == -6:
-                label = "1µM"
-            elif log_val == -3:
-                label = "1mM"
-            elif log_val == -8:
-                label = "10nM"
+            label = decade_labels.get(log_val, f"10^{log_val}")
             p.drawText(QRectF(gx - 25, mt + ph + 5, 50, 16),
                       Qt.AlignCenter, label)
 
