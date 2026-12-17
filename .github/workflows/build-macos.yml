@@ -1,4 +1,4 @@
-name: Build macOS Public Beta
+name: Build macOS Release
 
 on:
   push:
@@ -18,13 +18,13 @@ permissions:
   contents: write
 
 concurrency:
-  group: macos-public-beta-release
+  group: macos-release
   cancel-in-progress: true
 
 env:
-  RELEASE_TAG: v1.0.0-beta.1
-  ARCHIVE_NAME: Pharmacology_CAL_macOS_Public_Beta_v1.0.zip
-  CHECKSUM_NAME: Pharmacology_CAL_macOS_Public_Beta_v1.0_SHA256.txt
+  RELEASE_TAG: v1.1.0
+  ARCHIVE_NAME: Pharmacology_CAL_macOS_v1.1.0.zip
+  CHECKSUM_NAME: Pharmacology_CAL_macOS_v1.1.0_SHA256.txt
 
 jobs:
   build:
@@ -95,13 +95,13 @@ jobs:
       - name: Save workflow copy
         uses: actions/upload-artifact@v4
         with:
-          name: Pharmacology CAL macOS Public Beta
+          name: Pharmacology CAL macOS Release
           if-no-files-found: error
           path: |
             ${{ env.ARCHIVE_NAME }}
             ${{ env.CHECKSUM_NAME }}
 
-      - name: Replace files in the public beta release
+      - name: Upload files to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

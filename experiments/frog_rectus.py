@@ -7,6 +7,12 @@ from ui.display import set_window_size
 
 class FrogRectusSimulation:
 
+    COLOR_MAP = {
+        "ACh alone (control)": "red",
+        "ACh after Physostigmine": "blue",
+        "ACh after d-Tubocurarine": "green",
+    }
+
     def __init__(self, master):
         self.master = master
         self.master.title("Frog Rectus Abdominis – Organ Bath Simulation")
@@ -24,8 +30,25 @@ class FrogRectusSimulation:
             bg="#E7EEF6", fg="#526174",
         ).pack(side=tk.RIGHT)
 
-        # Practical doses (can be extended later)
+        # Practical doses of acetylcholine in mL of standard solution.
         self.doses = [0.05, 0.1, 0.2, 0.4, 0.8]
+
+        # Pretreatment shifts the acetylcholine curve along the dose axis.
+        # A factor below 1 means a smaller ACh dose is now enough, that is a
+        # leftward shift.  A factor above 1 means a larger dose is needed, that
+        # is a rightward shift.  Emax is the same in every case, because
+        # neither agent changes the contractile capacity of the muscle.
+        self.PRETREATMENTS = {
+            "ACh alone (control)": 1.0,
+            "ACh after Physostigmine": 0.25,
+            "ACh after d-Tubocurarine": 4.0,
+        }
+
+        # Reference ACh dose giving a half maximal contracture in the control
+        # state, expressed in the same mL units as self.doses.
+        self.ed50 = 0.3
+        self.hill_n = 1.6
+        self.emax_mm = 52.0
 
         # State
         self.time_offset = 0
@@ -57,16 +80,20 @@ class FrogRectusSimulation:
 
     # ---------------- PHYSIOLOGY ----------------
 
+    def peak_response(self, dose, mode):
+        """Peak contracture in mm for an ACh dose under the chosen pretreatment.
+
+        The same saturable relation is used throughout.  Pretreatment changes
+        only the apparent ED50, so the curves are parallel and share one Emax.
+        """
+        shift = self.PRETREATMENTS.get(mode, 1.0)
+        apparent_ed50 = self.ed50 * shift
+        return self.emax_mm * dose ** self.hill_n / (
+            apparent_ed50 ** self.hill_n + dose ** self.hill_n
+        )
+
     def contraction_curve(self, dose, mode):
-        base_peak = 12 + 40 * (dose / max(self.doses))
-
-        if mode == "ACh":
-            peak = base_peak
-        elif mode == "Physostigmine":
-            peak = base_peak * 1.3
-        else:  # d-Tubocurarine
-            peak = base_peak * 0.6
-
+        peak = self.peak_response(dose, mode)
         return peak * np.exp(-((self.t - 4) ** 2) / 1.5)
 
     # ---------------- ADMINISTER ----------------
@@ -77,16 +104,10 @@ class FrogRectusSimulation:
 
         curve = self.contraction_curve(dose, mode)
 
-        color_map = {
-            "ACh": "red",
-            "Physostigmine": "blue",
-            "d-Tubocurarine": "green"
-        }
-
         self.ax.plot(
             self.t + self.time_offset,
             curve,
-            color=color_map[mode],
+            color=self.COLOR_MAP[mode],
             linewidth=2,
             label=f"{mode} – {dose} ml"
         )
@@ -106,7 +127,7 @@ class FrogRectusSimulation:
         for m, d, p in self.recorded:
             self.table.insert(
                 tk.END,
-                f"{m:<15}  Dose {d:<4} ml  →  {p:.1f} mm"
+                f"{m:<26}  ACh {d:<5} ml  →  {p:.1f} mm"
             )
 
     # ---------------- STUDENT DRC ----------------
@@ -121,26 +142,25 @@ class FrogRectusSimulation:
         fig = Figure(figsize=(6, 5), dpi=100)
         ax = fig.add_subplot(111)
 
-        colors = {
-            "ACh": "red",
-            "Physostigmine": "blue",
-            "d-Tubocurarine": "green"
-        }
-
-        for mode in ["ACh", "Physostigmine", "d-Tubocurarine"]:
-            data = [(d, p) for m, d, p in self.recorded if m == mode]
+        # Every curve is expressed against ONE common maximum, the Emax of the
+        # preparation.  Normalising each curve to its own highest recorded
+        # response would move all the curves on top of each other and the
+        # leftward and rightward shifts would disappear from the graph.
+        for mode in self.PRETREATMENTS:
+            data = sorted((d, p) for m, d, p in self.recorded if m == mode)
             if not data:
                 continue
 
             doses, responses = zip(*data)
-            responses = np.array(responses) / max(responses) * 100
+            responses = np.array(responses) / self.emax_mm * 100
 
             ax.plot(doses, responses, marker="o",
-                    color=colors[mode], label=mode)
+                    color=self.COLOR_MAP[mode], label=mode)
 
         ax.set_xscale("log")
-        ax.set_xlabel("Log Dose of ACh")
-        ax.set_ylabel("% Response")
+        ax.set_ylim(0, 105)
+        ax.set_xlabel("Log Dose of ACh (ml)")
+        ax.set_ylabel("% of maximum response")
         ax.set_title("Log Dose Response Curve – Frog Rectus")
         ax.legend()
         ax.grid(True, linestyle="--", alpha=0.5)
@@ -155,29 +175,47 @@ class FrogRectusSimulation:
         drc = tk.Toplevel(self.master)
         drc.title("Standard Frog Rectus DRC (Exam Graph)")
 
-        doses = np.array([0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4])
-
-        ach  = np.array([0, 5, 8, 15, 27, 36, 45, 47, 47])
-        phys = np.array([5, 8, 15, 27, 36, 45, 47, 47, 47])
-        dtc  = np.array([0, 0, 5, 8, 15, 27, 36, 45, 47])
-
-        ach_pct  = ach  / ach.max()  * 100
-        phys_pct = phys / phys.max() * 100
-        dtc_pct  = dtc  / dtc.max()  * 100
+        # Smooth reference curves from the same saturable relation, so the
+        # three curves are parallel and share one Emax.  The only difference
+        # between them is the position along the log dose axis.
+        doses = np.logspace(-2.2, 1.2, 160)
 
         fig = Figure(figsize=(7, 5), dpi=100)
         ax = fig.add_subplot(111)
 
-        ax.set_xscale("log")
-        ax.plot(doses, ach_pct,  "o-r", label="ACh alone")
-        ax.plot(doses, phys_pct, "s-b", label="Physostigmine + ACh")
-        ax.plot(doses, dtc_pct,  "^-g", label="d-Tubocurarine + ACh")
+        styles = {
+            "ACh alone (control)": ("-", "red"),
+            "ACh after Physostigmine": ("-", "blue"),
+            "ACh after d-Tubocurarine": ("-", "green"),
+        }
+        for mode, (line, color) in styles.items():
+            shift = self.PRETREATMENTS[mode]
+            apparent = self.ed50 * shift
+            response = 100 * doses ** self.hill_n / (
+                apparent ** self.hill_n + doses ** self.hill_n
+            )
+            ax.plot(doses, response, line, color=color, linewidth=2.2,
+                    label=f"{mode}  (ED50 {apparent:.3g} ml)")
+            # Mark the ED50 of each curve to make the shift explicit.
+            ax.plot([apparent], [50], "o", color=color, markersize=7)
 
+        ax.axhline(50, color="#9E9E9E", linestyle=":", linewidth=1)
+        ax.annotate("LEFT shift\npotentiation", xy=(0.075, 50),
+                    xytext=(0.013, 72), color="blue", fontsize=9,
+                    ha="center",
+                    arrowprops=dict(arrowstyle="->", color="blue"))
+        ax.annotate("RIGHT shift\ncompetitive block", xy=(1.2, 50),
+                    xytext=(4.0, 28), color="green", fontsize=9,
+                    ha="center",
+                    arrowprops=dict(arrowstyle="->", color="green"))
+
+        ax.set_xscale("log")
+        ax.set_ylim(0, 105)
         ax.set_xlabel("Log Dose of Acetylcholine (ml)")
-        ax.set_ylabel("% Response")
+        ax.set_ylabel("% of maximum response")
         ax.set_title("Log Dose Response Curve – Frog Rectus Abdominis")
-        ax.legend()
-        ax.grid(True, linestyle="--", alpha=0.5)
+        ax.legend(fontsize=8, loc="lower right")
+        ax.grid(True, which="both", linestyle="--", alpha=0.4)
 
         canvas = FigureCanvasTkAgg(fig, master=drc)
         canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
@@ -194,20 +232,19 @@ class FrogRectusSimulation:
         for column in range(4):
             top.grid_columnconfigure(column, weight=1)
 
-        self.mode_var = tk.StringVar(value="ACh")
+        self.mode_var = tk.StringVar(value="ACh alone (control)")
         self.dose_var = tk.StringVar(value="0.05")
 
-        tk.Label(top, text="Select Drug:", bg="#FFFFFF", fg="#182433").grid(
+        tk.Label(top, text="Pretreatment:", bg="#FFFFFF", fg="#182433").grid(
             row=0, column=0, padx=5, pady=4, sticky="e"
         )
         drug_menu = tk.OptionMenu(
-            top, self.mode_var,
-            "ACh", "Physostigmine", "d-Tubocurarine"
+            top, self.mode_var, *self.PRETREATMENTS
         )
         drug_menu.configure(bg="#FFFFFF", fg="#182433", activebackground="#EAF4FF")
         drug_menu.grid(row=0, column=1, padx=5, pady=4, sticky="ew")
 
-        tk.Label(top, text="Select Dose (ml):", bg="#FFFFFF", fg="#182433").grid(
+        tk.Label(top, text="ACh Dose (ml):", bg="#FFFFFF", fg="#182433").grid(
             row=0, column=2, padx=5, pady=4, sticky="e"
         )
         dose_menu = tk.OptionMenu(
@@ -240,6 +277,20 @@ class FrogRectusSimulation:
             font=("Segoe UI", 10, "bold"), pady=6,
             command=self.plot_standard_frog_rectus_drc,
         ).grid(row=2, column=0, columnspan=4, padx=5, pady=(2, 6), sticky="ew")
+
+        tk.Label(
+            top,
+            text=(
+                "Every tracing is a response to acetylcholine. Physostigmine "
+                "and d-tubocurarine are pretreatments and give no contracture "
+                "by themselves.\nPhysostigmine inhibits cholinesterase and "
+                "shifts the ACh curve to the LEFT. d-Tubocurarine blocks "
+                "nicotinic Nm receptors and shifts it to the RIGHT. "
+                "Emax is unchanged."
+            ),
+            bg="#FFFFFF", fg="#4A5A6A", font=("Segoe UI", 8),
+            justify="left", anchor="w", wraplength=760,
+        ).grid(row=3, column=0, columnspan=4, padx=5, pady=(0, 2), sticky="ew")
 
         self.table = tk.Listbox(
             self.master,

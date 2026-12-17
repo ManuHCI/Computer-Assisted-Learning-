@@ -1,8 +1,13 @@
 """
-Antagonism Study Screen
-=======================
-Shows competitive antagonism: rightward shift of agonist DRC
-in presence of increasing antagonist concentrations.
+Drug Modulation Study Screen
+============================
+Shows the two opposite shifts of the acetylcholine DRC on frog rectus
+abdominis:
+
+* d-Tubocurarine, a competitive nicotinic blocker, shifts the curve to the
+  RIGHT without reducing Emax.
+* Physostigmine, a cholinesterase inhibitor, shifts the curve to the LEFT by
+  protecting the added acetylcholine from hydrolysis.
 """
 
 import math
@@ -14,7 +19,8 @@ from ..qt_compat import (
 )
 
 from ..simulation import (
-    DRUG_LIBRARY, get_agonists, get_antagonists,
+    DRUG_LIBRARY, get_agonists, get_antagonists, get_potentiators,
+    get_modulators, potentiation_ratio,
     generate_dose_series, dose_to_display
 )
 from .drc_screen import DRCPlotWidget
@@ -47,7 +53,7 @@ class AntagonismScreen(QWidget):
         back_btn.setMaximumWidth(100)
         back_btn.clicked.connect(self.go_back.emit)
         top.addWidget(back_btn)
-        title = QLabel("⚔️ Antagonism Study")
+        title = QLabel("⚔️ Antagonism and Potentiation Study")
         title.setProperty("heading", True)
         top.addWidget(title)
         top.addStretch()
@@ -78,6 +84,12 @@ class AntagonismScreen(QWidget):
             self.antag_combo.addItem(name)
         sel_layout.addWidget(self.antag_combo, 1, 1)
 
+        sel_layout.addWidget(QLabel("Anticholinesterase:"), 2, 0)
+        self.potent_combo = QComboBox()
+        for name in get_potentiators():
+            self.potent_combo.addItem(name)
+        sel_layout.addWidget(self.potent_combo, 2, 1)
+
         sel_group.setLayout(sel_layout)
         ctrl.addWidget(sel_group)
 
@@ -96,15 +108,40 @@ class AntagonismScreen(QWidget):
         conc_layout.addWidget(QLabel("Antag conc:"))
         self.conc_spin = QDoubleSpinBox()
         self.conc_spin.setRange(1, 100000)
-        self.conc_spin.setValue(100)
+        self.conc_spin.setValue(1000)
         self.conc_spin.setSuffix(" nM")
         conc_layout.addWidget(self.conc_spin)
         run_layout.addLayout(conc_layout)
 
-        self.add_shift_btn = QPushButton("2️⃣ Add Shifted DRC\n(With Antagonist)")
+        self.add_shift_btn = QPushButton(
+            "2️⃣ Add RIGHT Shift\n(d-Tubocurarine)"
+        )
         self.add_shift_btn.setMinimumHeight(50)
         self.add_shift_btn.clicked.connect(self.add_shifted_curve)
         run_layout.addWidget(self.add_shift_btn)
+
+        # Anticholinesterase concentration
+        pot_layout = QHBoxLayout()
+        pot_layout.addWidget(QLabel("AntiChE conc:"))
+        self.potent_spin = QDoubleSpinBox()
+        self.potent_spin.setRange(1, 100000)
+        self.potent_spin.setValue(100)
+        self.potent_spin.setSuffix(" nM")
+        pot_layout.addWidget(self.potent_spin)
+        run_layout.addLayout(pot_layout)
+
+        self.add_potent_btn = QPushButton(
+            "3️⃣ Add LEFT Shift\n(Physostigmine)"
+        )
+        self.add_potent_btn.setMinimumHeight(50)
+        self.add_potent_btn.clicked.connect(self.add_potentiated_curve)
+        run_layout.addWidget(self.add_potent_btn)
+
+        self.compare_btn = QPushButton("⇄ Show Left and Right Shift Together")
+        self.compare_btn.setProperty("success", True)
+        self.compare_btn.setMinimumHeight(44)
+        self.compare_btn.clicked.connect(self.compare_demo)
+        run_layout.addWidget(self.compare_btn)
 
         self.auto_btn = QPushButton("🔄 Auto: Show 3 Shifts")
         self.auto_btn.setProperty("secondary", True)
@@ -121,11 +158,17 @@ class AntagonismScreen(QWidget):
 
         # Info panel
         self.info_label = QLabel(
-            "<b>Competitive Antagonism</b><br/><br/>"
-            "A competitive antagonist shifts the agonist DRC to the "
-            "<b>right</b> (parallel shift) without reducing E<sub>max</sub>.<br/><br/>"
-            "The shift magnitude follows the <b>Schild equation</b>:<br/>"
-            "DR = 1 + [B]/K<sub>B</sub>"
+            "<b>Two opposite shifts</b><br/><br/>"
+            "<b>d-Tubocurarine</b> competitively blocks nicotinic N<sub>m</sub> "
+            "receptors and shifts the ACh DRC to the <b>right</b>, in parallel, "
+            "without reducing E<sub>max</sub>.<br/>"
+            "DR = 1 + [B]/K<sub>B</sub><br/><br/>"
+            "<b>Physostigmine</b> inhibits cholinesterase. It is not an "
+            "agonist and gives no contracture by itself. By protecting the "
+            "added ACh from hydrolysis it shifts the DRC to the "
+            "<b>left</b>.<br/><br/>"
+            "The leftward shift <b>saturates</b>, because once cholinesterase "
+            "is fully inhibited no further ACh can be protected."
         )
         self.info_label.setWordWrap(True)
         self.info_label.setStyleSheet(f"""
@@ -146,14 +189,25 @@ class AntagonismScreen(QWidget):
 
         layout.addLayout(content)
 
-    def _generate_drc(self, agonist_name, antag_name=None, antag_conc=0):
+    def _generate_drc(self, agonist_name, antag_name=None, antag_conc=0,
+                      potent_name=None, potent_conc=0):
         agonist = DRUG_LIBRARY[agonist_name]
         antag_kb = DRUG_LIBRARY[antag_name].kb if antag_name else 1e-8
-        doses = generate_dose_series(1e-8, 1e-3, points_per_log=3)
+        if potent_name:
+            potent = DRUG_LIBRARY[potent_name]
+            potent_kp, potent_max = potent.kp, potent.max_potentiation
+        else:
+            potent_kp, potent_max = 3e-8, 1.0
+        # The lower limit is extended so a fully left shifted curve still shows
+        # its foot and its own plateau on the same axis.
+        doses = generate_dose_series(1e-9, 1e-3, points_per_log=3)
         points = []
         for d in doses:
             resp = agonist.response(d, antagonist_conc=antag_conc,
-                                     antagonist_kb=antag_kb)
+                                    antagonist_kb=antag_kb,
+                                    potentiator_conc=potent_conc,
+                                    potentiator_kp=potent_kp,
+                                    potentiator_max=potent_max)
             points.append((math.log10(d), resp))
         return points
 
@@ -187,6 +241,101 @@ class AntagonismScreen(QWidget):
             f"K<sub>B</sub> = {dose_to_display(antag_drug.kb)}<br/><br/>"
             f"The DRC shifts rightward by {dr:.1f}× "
             f"without change in E<sub>max</sub>."
+        )
+
+    def add_potentiated_curve(self):
+        ag = self.agonist_combo.currentText()
+        potent = self.potent_combo.currentText()
+        conc_M = self.potent_spin.value() * 1e-9
+
+        color_idx = min(len(self.curves), len(SHIFT_COLORS) - 1)
+        points = self._generate_drc(ag, potent_name=potent,
+                                    potent_conc=conc_M)
+
+        label = f"{ag} + {potent} {dose_to_display(conc_M)}"
+        self.curves.append((label, SHIFT_COLORS[color_idx], points))
+        self.plot.set_curves(self.curves)
+
+        potent_drug = DRUG_LIBRARY[potent]
+        agonist = DRUG_LIBRARY[ag]
+        ratio = potentiation_ratio(
+            conc_M, potent_drug.kp, potent_drug.max_potentiation,
+            agonist.ache_substrate_fraction,
+        )
+        if ratio <= 1.05:
+            self.info_label.setText(
+                f"<b>Last addition:</b><br/>"
+                f"{potent} at {dose_to_display(conc_M)}<br/><br/>"
+                f"<b>No appreciable shift.</b><br/><br/>"
+                f"{ag} is not a cholinesterase substrate in this preparation, "
+                f"so protecting it from hydrolysis is not possible. Only the "
+                f"acetylcholine curve is potentiated. This selectivity "
+                f"confirms that physostigmine acts on the enzyme and not on "
+                f"the receptor."
+            )
+            return
+        self.info_label.setText(
+            f"<b>Last addition:</b><br/>"
+            f"{potent} at {dose_to_display(conc_M)}<br/><br/>"
+            f"<b>Potentiation ratio:</b> {ratio:.1f}×<br/>"
+            f"K<sub>p</sub> = {dose_to_display(potent_drug.kp)}<br/>"
+            f"Apparent EC<sub>50</sub> "
+            f"{dose_to_display(agonist.ec50 / ratio)} against a control of "
+            f"{dose_to_display(agonist.ec50)}<br/><br/>"
+            f"The DRC shifts <b>leftward</b> by {ratio:.1f}× without a rise "
+            f"in E<sub>max</sub>. The maximum cannot exceed "
+            f"{potent_drug.max_potentiation:.0f}× because cholinesterase "
+            f"inhibition is then complete."
+        )
+
+    def compare_demo(self):
+        """Plot control, left shift and right shift on one axis."""
+        self.curves.clear()
+        ag = self.agonist_combo.currentText()
+        antag = self.antag_combo.currentText()
+        potent = self.potent_combo.currentText()
+        antag_conc = self.conc_spin.value() * 1e-9
+        potent_conc = self.potent_spin.value() * 1e-9
+
+        pts = self._generate_drc(ag)
+        self.curves.append((f"{ag} alone (control)", "#1565C0", pts))
+
+        pts = self._generate_drc(ag, potent_name=potent,
+                                 potent_conc=potent_conc)
+        self.curves.append(
+            (f"{ag} + {potent} {dose_to_display(potent_conc)} (left)",
+             "#00838F", pts)
+        )
+
+        pts = self._generate_drc(ag, antag, antag_conc)
+        self.curves.append(
+            (f"{ag} + {antag} {dose_to_display(antag_conc)} (right)",
+             "#C62828", pts)
+        )
+
+        self.plot.set_curves(self.curves)
+
+        agonist = DRUG_LIBRARY[ag]
+        potent_drug = DRUG_LIBRARY[potent]
+        antag_drug = DRUG_LIBRARY[antag]
+        ratio = potentiation_ratio(
+            potent_conc, potent_drug.kp, potent_drug.max_potentiation,
+            agonist.ache_substrate_fraction,
+        )
+        dr = 1 + antag_conc / antag_drug.kb
+        self.info_label.setText(
+            f"<b>The two opposite shifts</b><br/><br/>"
+            f"Control EC<sub>50</sub> {dose_to_display(agonist.ec50)}<br/><br/>"
+            f"<b>{potent}</b> {dose_to_display(potent_conc)}<br/>"
+            f"{ratio:.1f}× <b>LEFT</b>, apparent EC<sub>50</sub> "
+            f"{dose_to_display(agonist.ec50 / ratio)}<br/>"
+            f"Cholinesterase inhibition protects the added ACh.<br/><br/>"
+            f"<b>{antag}</b> {dose_to_display(antag_conc)}<br/>"
+            f"{dr:.1f}× <b>RIGHT</b>, apparent EC<sub>50</sub> "
+            f"{dose_to_display(agonist.ec50 * dr)}<br/>"
+            f"Competition at the N<sub>m</sub> receptor.<br/><br/>"
+            f"E<sub>max</sub> is the same on all three curves. Both agents "
+            f"change <b>potency</b> only, not efficacy."
         )
 
     def auto_demo(self):

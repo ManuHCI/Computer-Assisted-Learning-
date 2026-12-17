@@ -133,6 +133,36 @@ def response_height_mm(response_pct: float) -> float:
     return MAX_CONTRACTION_MM * pct / 100.0
 
 
+def potentiation_ratio(potentiator_conc: float, kp: float,
+                       max_ratio: float,
+                       substrate_fraction: float = 1.0) -> float:
+    """Return the leftward shift factor produced by a cholinesterase inhibitor.
+
+    An anticholinesterase such as physostigmine does not activate the receptor.
+    It protects the agonist from hydrolysis, so more of the added agonist
+    reaches the nicotinic Nm receptors.  The apparent EC50 therefore falls and
+    the concentration response curve moves to the left.
+
+    The shift saturates.  Once cholinesterase is fully inhibited, a further
+    increase in physostigmine cannot protect any more agonist.  The returned
+    value is therefore bounded by max_ratio.
+
+    substrate_fraction states how much of the agonist is actually hydrolysed by
+    tissue cholinesterase.  Acetylcholine is a full substrate and is strongly
+    potentiated.  Carbachol and nicotine are not esterase substrates here, so
+    they show little or no leftward shift.  This selectivity is an important
+    teaching point and is not a modelling convenience.
+    """
+    conc = float(potentiator_conc)
+    fraction = max(0.0, min(1.0, float(substrate_fraction)))
+    if conc <= 0 or fraction <= 0 or max_ratio <= 1.0:
+        return 1.0
+    if kp <= 0:
+        raise ValueError("Potentiator Kp must be positive.")
+    occupancy = conc / (conc + kp)
+    return 1.0 + (max_ratio - 1.0) * occupancy * fraction
+
+
 @dataclass
 class Drug:
     name: str
@@ -145,30 +175,59 @@ class Drug:
     molecular_weight: Optional[float] = None
     material_name: str = ""
     blocks_frog_rectus_nicotinic: bool = False
+    # Anticholinesterase behaviour (physostigmine and similar agents).
+    potentiates_frog_rectus_ach: bool = False
+    kp: float = 3e-8
+    max_potentiation: float = 8.0
+    # How far this agonist is protected by cholinesterase inhibition.
+    ache_substrate_fraction: float = 0.0
 
     def mean_response(self, dose: float, antagonist_conc: float = 0.0,
                       antagonist_kb: float = 1e-8,
-                      antagonist_effective: bool = True) -> float:
-        """Return the reproducible mean response used for teaching and assay."""
+                      antagonist_effective: bool = True,
+                      potentiator_conc: float = 0.0,
+                      potentiator_kp: float = 3e-8,
+                      potentiator_max: float = 8.0,
+                      potentiator_effective: bool = True) -> float:
+        """Return the reproducible mean response used for teaching and assay.
+
+        A competitive antagonist multiplies the apparent EC50 and moves the
+        curve to the right.  An anticholinesterase divides the apparent EC50
+        and moves the curve to the left.  When both are present the two factors
+        act on the same apparent EC50, so physostigmine partly restores the
+        response that d-tubocurarine has blocked.
+        """
         ec50_app = self.ec50
         if antagonist_effective and antagonist_conc > 0:
             if antagonist_kb <= 0:
                 raise ValueError("Antagonist KB must be positive.")
             ec50_app *= 1.0 + antagonist_conc / antagonist_kb
+        if potentiator_effective and potentiator_conc > 0:
+            ratio = potentiation_ratio(
+                potentiator_conc, potentiator_kp, potentiator_max,
+                self.ache_substrate_fraction,
+            )
+            ec50_app /= ratio
         return hill_response(dose, self.emax, ec50_app, self.hill_n)
 
     def response(self, dose: float, antagonist_conc: float = 0.0,
                  antagonist_kb: float = 1e-8,
                  antagonist_effective: bool = True,
                  variability_pct: float = 0.0,
-                 rng: Optional[random.Random] = None) -> float:
+                 rng: Optional[random.Random] = None,
+                 potentiator_conc: float = 0.0,
+                 potentiator_kp: float = 3e-8,
+                 potentiator_max: float = 8.0,
+                 potentiator_effective: bool = True) -> float:
         """Return response with optional explicitly requested biological noise.
 
         Noise is off by default so increasing ACh concentrations always give a
         monotonic teaching curve and bioassay calculations remain reusable.
         """
         mean = self.mean_response(
-            dose, antagonist_conc, antagonist_kb, antagonist_effective
+            dose, antagonist_conc, antagonist_kb, antagonist_effective,
+            potentiator_conc, potentiator_kp, potentiator_max,
+            potentiator_effective,
         )
         if variability_pct <= 0:
             return mean
@@ -183,21 +242,31 @@ DRUG_LIBRARY = {
         ec50=3e-6, hill_n=1.6, color="#1565C0",
         molecular_weight=ACH_CHLORIDE_MW,
         material_name="Acetylcholine chloride",
+        # ACh is the natural ester substrate of cholinesterase, so it is the
+        # agonist that physostigmine potentiates strongly.
+        ache_substrate_fraction=1.0,
     ),
     "Carbachol": Drug(
         name="Carbachol", drug_type="agonist", emax=100.0,
         ec50=1e-6, hill_n=1.5, color="#00897B",
         molecular_weight=182.65, material_name="Carbachol chloride",
+        # Carbamate ester, resistant to cholinesterase, so hardly potentiated.
+        ache_substrate_fraction=0.05,
     ),
     "Nicotine": Drug(
         name="Nicotine", drug_type="agonist", emax=85.0,
         ec50=5e-6, hill_n=1.3, color="#EF6C00",
         molecular_weight=162.23, material_name="Nicotine",
+        # Not an ester at all, so cholinesterase inhibition does not protect it.
+        ache_substrate_fraction=0.0,
     ),
     "Succinylcholine": Drug(
         name="Succinylcholine", drug_type="agonist", emax=95.0,
         ec50=8e-6, hill_n=1.2, color="#2E7D32",
         molecular_weight=361.31, material_name="Succinylcholine chloride",
+        # Hydrolysed mainly by plasma butyrylcholinesterase, so only a small
+        # part of its breakdown is prevented in this tissue bath.
+        ache_substrate_fraction=0.2,
     ),
     "d-Tubocurarine": Drug(
         name="d-Tubocurarine", drug_type="antagonist", emax=0.0,
@@ -208,6 +277,13 @@ DRUG_LIBRARY = {
         name="Atropine", drug_type="antagonist", emax=0.0,
         ec50=1e-6, hill_n=1.0, kb=1e-9, color="#6A1B9A",
         blocks_frog_rectus_nicotinic=False,
+    ),
+    "Physostigmine": Drug(
+        name="Physostigmine", drug_type="potentiator", emax=0.0,
+        ec50=1e-6, hill_n=1.0, color="#00838F",
+        molecular_weight=275.35, material_name="Physostigmine salicylate",
+        potentiates_frog_rectus_ach=True,
+        kp=3e-8, max_potentiation=8.0,
     ),
 }
 
@@ -222,6 +298,25 @@ def get_antagonists():
     return {name: drug for name, drug in DRUG_LIBRARY.items()
             if drug.drug_type == "antagonist"
             and drug.blocks_frog_rectus_nicotinic}
+
+
+def get_potentiators():
+    """Return anticholinesterase agents that potentiate the ACh contracture."""
+    return {name: drug for name, drug in DRUG_LIBRARY.items()
+            if drug.drug_type == "potentiator"
+            and drug.potentiates_frog_rectus_ach}
+
+
+def get_modulators():
+    """Return every pre-incubation agent, blockers and potentiators together.
+
+    This is what the shift demonstration offers, because the teaching point is
+    the comparison: physostigmine moves the ACh curve to the left and
+    d-tubocurarine moves it to the right.
+    """
+    modulators = dict(get_potentiators())
+    modulators.update(get_antagonists())
+    return modulators
 
 
 def generate_dose_series(start: float = 1e-8, end: float = 1e-3,
@@ -306,6 +401,8 @@ class ExperimentState:
     bath_dose: float = 0.0
     antagonist_name: Optional[str] = None
     antagonist_conc: float = 0.0
+    potentiator_name: Optional[str] = None
+    potentiator_conc: float = 0.0
     current_response: float = 0.0
     tissue_sensitised: bool = True
     contact_time: float = 0.0
@@ -324,11 +421,18 @@ class ExperimentState:
 
         antagonist = DRUG_LIBRARY.get(self.antagonist_name)
         effective = bool(antagonist and antagonist.blocks_frog_rectus_nicotinic)
+        potentiator = DRUG_LIBRARY.get(self.potentiator_name)
+        pot_effective = bool(potentiator
+                             and potentiator.potentiates_frog_rectus_ach)
         self.current_response = drug.mean_response(
             dose,
             antagonist_conc=self.antagonist_conc if effective else 0.0,
             antagonist_kb=antagonist.kb if effective else 1.0,
             antagonist_effective=effective,
+            potentiator_conc=self.potentiator_conc if pot_effective else 0.0,
+            potentiator_kp=potentiator.kp if pot_effective else 3e-8,
+            potentiator_max=potentiator.max_potentiation if pot_effective else 1.0,
+            potentiator_effective=pot_effective,
         )
         self.dose_history.append(dose)
         self.response_history.append(self.current_response)
@@ -339,6 +443,56 @@ class ExperimentState:
             raise ValueError("This drug is not a relevant nicotinic blocker here.")
         self.antagonist_name = drug_name
         self.antagonist_conc = conc
+
+    def add_potentiator(self, drug_name: str, conc: float):
+        """Pre-incubate with an anticholinesterase such as physostigmine."""
+        drug = DRUG_LIBRARY.get(drug_name)
+        if not drug or not drug.potentiates_frog_rectus_ach:
+            raise ValueError(
+                "This drug is not a cholinesterase inhibitor in this preparation."
+            )
+        self.potentiator_name = drug_name
+        self.potentiator_conc = conc
+
+    def shift_summary(self, agonist_name: str = "Acetylcholine") -> dict:
+        """Report the apparent EC50 and the direction of the shift.
+
+        Returned for the experiment log so the student can relate what is seen
+        on the tracing to the numbers behind the curve.
+        """
+        agonist = DRUG_LIBRARY.get(agonist_name)
+        if not agonist or agonist.drug_type != "agonist":
+            raise ValueError("Select a valid agonist.")
+        antagonist = DRUG_LIBRARY.get(self.antagonist_name)
+        potentiator = DRUG_LIBRARY.get(self.potentiator_name)
+        dose_ratio = 1.0
+        if antagonist and antagonist.blocks_frog_rectus_nicotinic \
+                and self.antagonist_conc > 0:
+            dose_ratio = 1.0 + self.antagonist_conc / antagonist.kb
+        pot_ratio = 1.0
+        if potentiator and potentiator.potentiates_frog_rectus_ach \
+                and self.potentiator_conc > 0:
+            pot_ratio = potentiation_ratio(
+                self.potentiator_conc, potentiator.kp,
+                potentiator.max_potentiation,
+                agonist.ache_substrate_fraction,
+            )
+        net = dose_ratio / pot_ratio
+        if net > 1.05:
+            direction = "right"
+        elif net < 0.95:
+            direction = "left"
+        else:
+            direction = "none"
+        return {
+            "agonist": agonist_name,
+            "control_ec50": agonist.ec50,
+            "apparent_ec50": agonist.ec50 * net,
+            "dose_ratio": dose_ratio,
+            "potentiation_ratio": pot_ratio,
+            "net_ratio": net,
+            "direction": direction,
+        }
 
     def wash(self):
         self.bath_drug = None
@@ -351,6 +505,8 @@ class ExperimentState:
         self.wash()
         self.antagonist_name = None
         self.antagonist_conc = 0.0
+        self.potentiator_name = None
+        self.potentiator_conc = 0.0
         self.dose_history.clear()
         self.response_history.clear()
         self.tissue_sensitised = True
