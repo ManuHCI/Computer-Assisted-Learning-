@@ -1,4 +1,4 @@
-name: Build Windows 7 Legacy Public Beta
+name: Build Windows 7 Legacy Release
 
 on:
   push:
@@ -18,13 +18,13 @@ permissions:
   contents: write
 
 concurrency:
-  group: windows7-legacy-public-beta-release
+  group: windows7-legacy-release
   cancel-in-progress: true
 
 env:
-  RELEASE_TAG: v1.0.0-beta.1
-  APP_BASENAME: Pharmacology_CAL_Windows_7_Legacy_Beta_v1.0
-  CHECKSUM_NAME: Pharmacology_CAL_Windows_7_Legacy_Beta_v1.0_SHA256.txt
+  RELEASE_TAG: v1.1.0
+  APP_BASENAME: Pharmacology_CAL_Windows_7_Legacy_v1.1.0
+  CHECKSUM_NAME: Pharmacology_CAL_Windows_7_Legacy_v1.1.0_SHA256.txt
 
 jobs:
   build:
@@ -100,13 +100,13 @@ jobs:
       - name: Save workflow copy
         uses: actions/upload-artifact@v4
         with:
-          name: Pharmacology CAL Windows 7 Legacy Public Beta
+          name: Pharmacology CAL Windows 7 Legacy Release
           if-no-files-found: error
           path: |
             dist/${{ env.APP_BASENAME }}.exe
             ${{ env.CHECKSUM_NAME }}
 
-      - name: Replace files in the public beta release
+      - name: Upload files to the release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
