@@ -4,7 +4,7 @@ from ..qt_compat import (
     Signal, Qt, QRectF, QPointF, QTimer, QSize,
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QCheckBox,
     QScrollArea, QFileDialog, QMessageBox,
-    QPainter, QPen, QBrush, QColor, QLinearGradient, QFont,
+    QPainter, QPen, QBrush, QColor, QLinearGradient, QFont, QFontMetrics,
     QPainterPath, QImage, ensure_application_font,
 )
 from .style import PRIMARY, GRAPH_BG, BORDER, TEXT_SECONDARY
@@ -13,7 +13,10 @@ from .style import PRIMARY, GRAPH_BG, BORDER, TEXT_SECONDARY
 class KymographCanvas(QWidget):
     """Canvas whose width grows with the complete retained recording."""
 
-    pixels_per_point = 2.2
+    # Compressed enough that about five complete dose cycles sit in one view
+    # on a normal laptop pane. The paper can still be widened by clearing the
+    # fit box, which restores scrolling for close inspection.
+    default_pixels_per_point = 1.5
     y_min = 0.0
     y_max = 55.0
     baseline = 5.0
@@ -22,15 +25,45 @@ class KymographCanvas(QWidget):
         super().__init__(parent)
         self.trace_data = [self.baseline] * 50
         self.markers = []
-        self.setMinimumSize(760, 320)
+        self.pixels_per_point = self.default_pixels_per_point
+        # When set, the whole recording is squeezed into this many pixels so
+        # that nothing needs scrolling.
+        self.fit_width = 0
+        self.setMinimumSize(360, 300)
 
     def sizeHint(self):
         return QSize(self.content_width(), 390)
 
+    def set_fit_width(self, width):
+        """Squeeze the whole recording into the given viewport width."""
+        self.fit_width = max(0, int(width))
+        self._apply_fit()
+        self.refresh_size()
+
+    def _apply_fit(self):
+        """Choose the horizontal scale so every point is on screen.
+
+        The trace is drawn at a fixed number of pixels per point and is cut
+        off past the right edge, so fitting means changing that scale rather
+        than only widening the canvas. The scale is never magnified beyond the
+        normal one, otherwise a short recording would be stretched across the
+        whole pane.
+        """
+        if not self.fit_width:
+            self.pixels_per_point = self.default_pixels_per_point
+            return
+        usable = max(60, self.fit_width - 100)
+        needed = max(1, len(self.trace_data) - 1)
+        self.pixels_per_point = min(self.default_pixels_per_point,
+                                    usable / float(needed))
+
     def content_width(self):
-        return max(760, int(100 + len(self.trace_data) * self.pixels_per_point))
+        if self.fit_width:
+            return max(360, self.fit_width)
+        return max(560, int(100 + len(self.trace_data) * self.pixels_per_point))
 
     def refresh_size(self):
+        self._apply_fit()
         self.setMinimumWidth(self.content_width())
         self.updateGeometry()
         self.update()
@@ -109,8 +142,10 @@ class KymographCanvas(QWidget):
                          "Kymograph height (mm)")
         painter.restore()
 
+        footer = ("Recording time (whole record shown)" if self.fit_width
+                  else "Recording time (scroll sideways to review)")
         painter.drawText(QRectF(margin_l, height - 19, plot_w, 16),
-                         Qt.AlignCenter, "Recording time (scroll sideways to review)")
+                         Qt.AlignCenter, footer)
         painter.setPen(QColor(PRIMARY))
         painter.setFont(QFont("Segoe UI", 11, QFont.Bold))
         painter.drawText(QRectF(margin_l, 7, plot_w, 24), Qt.AlignCenter,
@@ -155,20 +190,35 @@ class KymographCanvas(QWidget):
         painter.drawText(QRectF(margin_l + 4, baseline_y - 17, 90, 16),
                          Qt.AlignLeft, "5 mm baseline")
 
-        painter.setFont(QFont("Segoe UI", 7, QFont.Bold))
-        for number, marker in enumerate(self.markers):
+        # Marker captions are staggered over several rows and shortened to the
+        # space actually available, so a compressed recording does not run the
+        # captions of neighbouring doses into one another.
+        marker_font = QFont("Segoe UI", 7, QFont.Bold)
+        painter.setFont(marker_font)
+        metrics = QFontMetrics(marker_font)
+        visible = [(n, m) for n, m in enumerate(self.markers)
+                   if margin_l <= margin_l + m["index"] * x_scale
+                   <= margin_l + plot_w]
+        gaps = sorted(abs((b["index"] - a["index"]) * x_scale)
+                      for (_, a), (_, b) in zip(visible, visible[1:]))
+        # The typical gap, not the smallest, decides the layout. One pair of
+        # close markers, such as a pre-incubation just before its first dose,
+        # should not shrink every caption on the paper.
+        spacing = gaps[len(gaps) // 2] if gaps else 999.0
+        rows = 3 if spacing < 86 else 2
+        slot = max(74.0, min(150.0, spacing * rows))
+        for number, marker in visible:
             px = margin_l + marker["index"] * x_scale
-            if px < margin_l or px > margin_l + plot_w:
-                continue
             color = QColor(marker["color"])
             painter.setPen(QPen(color, 1.2, Qt.DashLine))
             painter.drawLine(QPointF(px, margin_t),
                              QPointF(px, margin_t + plot_h))
             painter.setPen(color)
-            label_y = margin_t + plot_h + 3 + (number % 2) * 20
-            painter.drawText(QRectF(px - 72, label_y, 144, 20),
-                             Qt.AlignHCenter | Qt.AlignTop,
-                             marker["label"].replace("\n", " "))
+            label_y = margin_t + plot_h + 3 + (number % rows) * 15
+            text = metrics.elidedText(marker["label"].replace("\n", " "),
+                                      Qt.ElideRight, int(slot) - 6)
+            painter.drawText(QRectF(px - slot / 2.0, label_y, slot, 16),
+                             Qt.AlignHCenter | Qt.AlignTop, text)
 
 
 class LiveGraphWidget(QWidget):
@@ -192,6 +242,15 @@ class LiveGraphWidget(QWidget):
         title.setStyleSheet("font-weight: 700; color: #0D47A1;")
         tools.addWidget(title)
         tools.addStretch()
+        self.fit_check = QCheckBox("Fit all")
+        self.fit_check.setChecked(True)
+        self.fit_check.setToolTip(
+            "Keep the whole recording on screen so several responses can be "
+            "compared side by side. Clear it to spread the paper out and "
+            "scroll through the record at full width."
+        )
+        self.fit_check.toggled.connect(self._fit_toggled)
+        tools.addWidget(self.fit_check)
         self.follow_check = QCheckBox("Follow latest")
         self.follow_check.setChecked(True)
         self.follow_check.setToolTip(
@@ -218,6 +277,23 @@ class LiveGraphWidget(QWidget):
         self.scroll_area.horizontalScrollBar().sliderMoved.connect(
             self._manual_scroll
         )
+        self._sync_fit()
+
+    def _fit_toggled(self, _checked=False):
+        self._sync_fit()
+
+    def _sync_fit(self):
+        """Hand the viewport width to the canvas, or release it."""
+        if self.fit_check.isChecked():
+            self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            self.canvas.set_fit_width(self.scroll_area.viewport().width())
+        else:
+            self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+            self.canvas.set_fit_width(0)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._sync_fit()
 
     @property
     def trace_data(self):

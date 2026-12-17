@@ -3,7 +3,7 @@
 from ..qt_compat import (
     Signal, Qt, QTimer, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QPushButton, QLabel, QComboBox, QGroupBox, QSplitter, QTextEdit,
-    QMessageBox, QScrollArea,
+    QMessageBox, QScrollArea, QSizePolicy,
 )
 from ..simulation import (
     DRUG_LIBRARY, ExperimentState, get_agonists, get_antagonists,
@@ -20,6 +20,21 @@ from .style import (
 
 class VirtualLabScreen(QWidget):
     go_back = Signal()
+
+    # Short forms keep the kymograph captions readable when several responses
+    # are compressed into one view. The experiment log keeps the full names.
+    SHORT_NAMES = {
+        "Acetylcholine": "ACh",
+        "Carbachol": "CCh",
+        "Succinylcholine": "SCh",
+        "Nicotine": "Nic",
+        "d-Tubocurarine": "dTC",
+        "Physostigmine": "Physo",
+    }
+
+    @classmethod
+    def short_name(cls, name):
+        return cls.SHORT_NAMES.get(name, name)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -64,13 +79,15 @@ class VirtualLabScreen(QWidget):
         self.splitter.setChildrenCollapsible(False)
 
         left_content = QWidget()
-        left_content.setMinimumWidth(270)
+        left_content.setMinimumWidth(292)
         left_layout = QVBoxLayout(left_content)
         left_layout.setContentsMargins(4, 4, 7, 7)
         left_layout.setSpacing(8)
 
         drug_group = QGroupBox("Agonist and final bath concentration")
         drug_layout = QGridLayout(drug_group)
+        drug_layout.setContentsMargins(8, 6, 8, 6)
+        drug_layout.setVerticalSpacing(5)
         drug_layout.addWidget(QLabel("Agonist"), 0, 0)
         self.agonist_combo = QComboBox()
         self.agonist_combo.addItems(list(get_agonists().keys()))
@@ -81,105 +98,115 @@ class VirtualLabScreen(QWidget):
         drug_layout.addWidget(self.dose_input, 1, 1)
         self.material_note = QLabel("")
         self.material_note.setWordWrap(True)
+        self.material_note.setMinimumHeight(28)
         self.material_note.setStyleSheet(
-            "color: #455A64; background: #EAF4FF; padding: 7px; "
-            "border-radius: 5px; font-size: 11px;"
+            "color: #455A64; background: #EAF4FF; padding: 4px 6px; "
+            "border-radius: 4px; font-size: 10px;"
         )
         drug_layout.addWidget(self.material_note, 2, 0, 1, 2)
         left_layout.addWidget(drug_group)
 
-        antagonist_group = QGroupBox("Antagonist pre-incubation")
-        antagonist_layout = QGridLayout(antagonist_group)
-        antagonist_layout.addWidget(QLabel("Antagonist"), 0, 0)
-        self.antag_combo = QComboBox()
-        self.antag_combo.addItem("None")
-        self.antag_combo.addItems(list(get_antagonists().keys()))
-        antagonist_layout.addWidget(self.antag_combo, 0, 1)
-        antagonist_layout.addWidget(QLabel("Concentration"), 1, 0)
-        self.antag_input = ConcentrationInput(
-            "100", "nM", include_mass_units=False
-        )
-        antagonist_layout.addWidget(self.antag_input, 1, 1)
-        self.add_antag_button = QPushButton("Apply pre-incubation")
-        self.add_antag_button.setProperty("secondary", True)
-        self.add_antag_button.clicked.connect(self.add_antagonist)
-        antagonist_layout.addWidget(self.add_antag_button, 2, 0, 1, 2)
-        antag_note = QLabel(
-            "d Tubocurarine competitively blocks nicotinic Nm receptors and "
-            "shifts the ACh curve to the RIGHT. Emax is still reachable. "
-            "Atropine is muscarinic and is not used here."
-        )
-        antag_note.setWordWrap(True)
-        antag_note.setMinimumHeight(60)
-        antag_note.setStyleSheet("color: #5D4037; font-size: 10px;")
-        antagonist_layout.addWidget(antag_note, 3, 0, 1, 2)
-        left_layout.addWidget(antagonist_group)
-
-        potentiator_group = QGroupBox("Anticholinesterase pre-incubation")
-        potentiator_layout = QGridLayout(potentiator_group)
-        potentiator_layout.addWidget(QLabel("Agent"), 0, 0)
-        self.potent_combo = QComboBox()
-        self.potent_combo.addItem("None")
-        self.potent_combo.addItems(list(get_potentiators().keys()))
-        potentiator_layout.addWidget(self.potent_combo, 0, 1)
-        potentiator_layout.addWidget(QLabel("Concentration"), 1, 0)
-        self.potent_input = ConcentrationInput(
-            "100", "nM", include_mass_units=False
-        )
-        potentiator_layout.addWidget(self.potent_input, 1, 1)
-        self.add_potent_button = QPushButton("Apply pre-incubation")
-        self.add_potent_button.setProperty("secondary", True)
-        self.add_potent_button.clicked.connect(self.add_potentiator)
-        potentiator_layout.addWidget(self.add_potent_button, 2, 0, 1, 2)
-        potent_note = QLabel(
+        # One pre-incubation panel for both kinds of pretreatment. They are
+        # alternatives in the usual practical and are applied one after the
+        # other only for the reversal demonstration, so a single selector is
+        # both shorter on screen and closer to how the experiment is run.
+        pre_group = QGroupBox("Pre-incubation (pretreatment)")
+        pre_layout = QGridLayout(pre_group)
+        pre_layout.setContentsMargins(8, 6, 8, 6)
+        pre_layout.setVerticalSpacing(5)
+        pre_layout.addWidget(QLabel("Agent"), 0, 0)
+        self.pre_combo = QComboBox()
+        self.pre_combo.addItem("None", None)
+        for name in get_potentiators():
+            self.pre_combo.addItem(f"{name} - LEFT shift", name)
+        for name in get_antagonists():
+            self.pre_combo.addItem(f"{name} - RIGHT shift", name)
+        self.pre_combo.setToolTip(
             "Physostigmine inhibits cholinesterase. It is not an agonist and "
-            "gives no contracture by itself. By protecting the added ACh from "
-            "hydrolysis it shifts the ACh curve to the LEFT. Carbachol and "
-            "nicotine are not esterase substrates, so they are not potentiated."
+            "gives no contracture by itself. By protecting the added "
+            "acetylcholine from hydrolysis it shifts the ACh curve to the "
+            "LEFT. Carbachol and nicotine are not esterase substrates, so "
+            "they are not potentiated.\n\n"
+            "d-Tubocurarine competitively blocks nicotinic Nm receptors and "
+            "shifts the ACh curve to the RIGHT. Emax is still reachable. "
+            "Atropine is muscarinic and is not used in this preparation."
         )
-        potent_note.setWordWrap(True)
-        potent_note.setMinimumHeight(78)
-        potent_note.setStyleSheet("color: #00695C; font-size: 10px;")
-        potentiator_layout.addWidget(potent_note, 3, 0, 1, 2)
-        left_layout.addWidget(potentiator_group)
+        self.pre_combo.currentIndexChanged.connect(self._update_pre_hint)
+        pre_layout.addWidget(self.pre_combo, 0, 1)
+        pre_layout.addWidget(QLabel("Concentration"), 1, 0)
+        self.pre_input = ConcentrationInput("100", "nM",
+                                            include_mass_units=False)
+        pre_layout.addWidget(self.pre_input, 1, 1)
+        self.add_pre_button = QPushButton("Apply")
+        self.add_pre_button.setProperty("secondary", True)
+        self.add_pre_button.clicked.connect(self.apply_pretreatment)
+        pre_layout.addWidget(self.add_pre_button, 2, 0)
+        self.clear_pre_button = QPushButton("Clear bath")
+        self.clear_pre_button.setProperty("secondary", True)
+        self.clear_pre_button.setToolTip(
+            "Remove every pretreatment. Use Full reset for a fresh control "
+            "series with an empty recording."
+        )
+        self.clear_pre_button.clicked.connect(self.clear_pretreatments)
+        pre_layout.addWidget(self.clear_pre_button, 2, 1)
+        self.pre_status = QLabel("")
+        self.pre_status.setWordWrap(True)
+        self.pre_status.setMinimumHeight(40)
+        self.pre_status.setStyleSheet(
+            "color: #37474F; background: #F1F6FA; border-radius: 4px; "
+            "padding: 4px 6px; font-size: 10px;"
+        )
+        pre_layout.addWidget(self.pre_status, 3, 0, 1, 2)
+        left_layout.addWidget(pre_group)
 
         action_group = QGroupBox("Experiment actions")
-        action_layout = QVBoxLayout(action_group)
-        self.add_drug_button = QPushButton("Add selected drug to bath")
+        action_layout = QGridLayout(action_group)
+        action_layout.setContentsMargins(8, 6, 8, 6)
+        action_layout.setVerticalSpacing(5)
+        self.add_drug_button = QPushButton("Add agonist to bath")
         self.add_drug_button.setProperty("success", True)
         self.add_drug_button.clicked.connect(self.add_drug)
-        action_layout.addWidget(self.add_drug_button)
+        action_layout.addWidget(self.add_drug_button, 0, 0, 1, 2)
         self.wash_button = QPushButton("Wash tissue")
         self.wash_button.clicked.connect(self.wash_tissue)
-        action_layout.addWidget(self.wash_button)
-        save_button = QPushButton("Save complete recording as PNG")
+        action_layout.addWidget(self.wash_button, 1, 0, 1, 2)
+        save_button = QPushButton("Save PNG")
         save_button.setProperty("secondary", True)
+        save_button.setToolTip(
+            "Save the complete trace with dose, response and measured height."
+        )
         save_button.clicked.connect(self._export_graph)
-        action_layout.addWidget(save_button)
+        action_layout.addWidget(save_button, 2, 0)
         self.reset_button = QPushButton("Full reset")
         self.reset_button.setProperty("danger", True)
         self.reset_button.clicked.connect(self.full_reset)
-        action_layout.addWidget(self.reset_button)
+        action_layout.addWidget(self.reset_button, 2, 1)
         left_layout.addWidget(action_group)
 
         log_group = QGroupBox("Experiment log")
         log_layout = QVBoxLayout(log_group)
+        log_layout.setContentsMargins(8, 6, 8, 6)
         self.log_text = QTextEdit()
         self.log_text.setReadOnly(True)
-        self.log_text.setMinimumHeight(145)
+        self.log_text.setMinimumHeight(60)
+        # The log grows into whatever height is left over, but its own size
+        # hint must not push the controls above it off screen on a small
+        # laptop display, so the hint is ignored and min/max decide.
+        self.log_text.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)
         self.log_text.setStyleSheet(
             f"background: #F8FBFE; border: 1px solid {BORDER}; "
             "font-family: Consolas, 'Courier New', monospace; font-size: 10px;"
         )
         log_layout.addWidget(self.log_text)
-        left_layout.addWidget(log_group)
-        left_layout.addStretch()
+        # The log takes the leftover height instead of a spacer, so the
+        # controls above it stay at the top and never need scrolling.
+        left_layout.addWidget(log_group, 1)
 
         self.left_scroll = QScrollArea()
         self.left_scroll.setWidgetResizable(True)
         self.left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.left_scroll.setWidget(left_content)
-        self.left_scroll.setMinimumWidth(285)
+        self.left_scroll.setMinimumWidth(306)
         self.splitter.addWidget(self.left_scroll)
 
         self.organ_bath = OrganBathWidget()
@@ -196,6 +223,7 @@ class VirtualLabScreen(QWidget):
         root.addWidget(self.splitter, 1)
 
         self._update_material_note(self.agonist_combo.currentText())
+        self._update_pre_hint()
         self.log("Experiment started. Tissue is mounted in aerated Frog Ringer solution.")
         self.log("The displayed EC50 is a simulator calibration, not a universal constant.")
 
@@ -247,7 +275,8 @@ class VirtualLabScreen(QWidget):
         record_label = f"R{self.record_count}"
 
         self.organ_bath.set_drug(drug_name, drug.color)
-        self.graph.add_marker(f"{record_label} {drug_name} {dose_text}", drug.color)
+        self.graph.add_marker(
+            f"{record_label} {self.short_name(drug_name)} {dose_text}", drug.color)
         pretreatments = []
         if self.state.potentiator_name and self.state.potentiator_conc > 0:
             pretreatments.append(
@@ -277,61 +306,85 @@ class VirtualLabScreen(QWidget):
         self.status_label.setText(
             f"Recording {record_label}: {drug_name} {dose_text}, response {response:.2f} %"
         )
-        self._start_animation(generate_contraction_curve(response, 82))
+        self._start_animation(generate_contraction_curve(response, 54))
 
-    def add_antagonist(self):
-        name = self.antag_combo.currentText()
-        if name == "None":
-            self.state.antagonist_name = None
-            self.state.antagonist_conc = 0.0
-            self.log("Antagonist cleared. Use full reset for a fresh control series.")
-            self.status_label.setText("No antagonist is selected.")
+    def _update_pre_hint(self):
+        """Describe the selected pretreatment and what is already in the bath."""
+        name = self.pre_combo.currentData()
+        parts = []
+        if name:
+            drug = DRUG_LIBRARY[name]
+            if drug.potentiates_frog_rectus_ach:
+                parts.append(
+                    "AntiChE. No contracture alone; protects ACh, "
+                    "so the curve moves LEFT."
+                )
+            else:
+                parts.append(
+                    "Competes at the Nm receptor, so the curve moves "
+                    "RIGHT. Emax still reachable."
+                )
+        in_bath = []
+        if self.state.potentiator_name and self.state.potentiator_conc > 0:
+            in_bath.append(
+                f"{self.state.potentiator_name} "
+                f"{dose_to_display(self.state.potentiator_conc)}"
+            )
+        if self.state.antagonist_name and self.state.antagonist_conc > 0:
+            in_bath.append(
+                f"{self.state.antagonist_name} "
+                f"{dose_to_display(self.state.antagonist_conc)}"
+            )
+        parts.append("In bath: " + (", ".join(in_bath) if in_bath
+                                    else "no pretreatment"))
+        self.pre_status.setText("  ".join(parts))
+
+    def apply_pretreatment(self):
+        """Pre-incubate with the selected blocker or anticholinesterase."""
+        name = self.pre_combo.currentData()
+        if not name:
+            self.clear_pretreatments()
             return
+        drug = DRUG_LIBRARY[name]
         try:
-            concentration = self.antag_input.molar()
-            self.state.add_antagonist(name, concentration)
+            concentration = self.pre_input.molar()
+            if drug.potentiates_frog_rectus_ach:
+                self.state.add_potentiator(name, concentration)
+            else:
+                self.state.add_antagonist(name, concentration)
         except (ValueError, OverflowError) as exc:
-            QMessageBox.warning(self, "Invalid antagonist concentration", str(exc))
+            QMessageBox.warning(self, "Invalid concentration", str(exc))
             return
         dose_text = dose_to_display(concentration)
-        self.graph.add_marker(f"Pre-incubation {name} {dose_text}",
-                              DRUG_LIBRARY[name].color)
-        self.log(
-            f"Pre-incubated with {name} {dose_text}. Allow the stated contact "
-            "period before giving ACh."
-        )
-        self._log_shift()
-        self.status_label.setText(f"{name} {dose_text} is present in the bath.")
-
-    def add_potentiator(self):
-        name = self.potent_combo.currentText()
-        if name == "None":
-            self.state.potentiator_name = None
-            self.state.potentiator_conc = 0.0
+        self.graph.add_marker(
+            f"Pre {self.short_name(name)} {dose_text}", drug.color)
+        if drug.potentiates_frog_rectus_ach:
             self.log(
-                "Anticholinesterase cleared. Use full reset for a fresh "
-                "control series."
+                f"Pre-incubated with {name} {dose_text}. No contracture is "
+                "expected from the anticholinesterase itself. Allow the "
+                "stated contact period before giving ACh."
             )
-            self.status_label.setText("No anticholinesterase is selected.")
-            return
-        try:
-            concentration = self.potent_input.molar()
-            self.state.add_potentiator(name, concentration)
-        except (ValueError, OverflowError) as exc:
-            QMessageBox.warning(
-                self, "Invalid anticholinesterase concentration", str(exc)
+        else:
+            self.log(
+                f"Pre-incubated with {name} {dose_text}. Allow the stated "
+                "contact period before giving ACh."
             )
-            return
-        dose_text = dose_to_display(concentration)
-        self.graph.add_marker(f"Pre-incubation {name} {dose_text}",
-                              DRUG_LIBRARY[name].color)
-        self.log(
-            f"Pre-incubated with {name} {dose_text}. No contracture is "
-            "expected from the anticholinesterase itself. Allow the stated "
-            "contact period before giving ACh."
-        )
         self._log_shift()
+        self._update_pre_hint()
         self.status_label.setText(f"{name} {dose_text} is present in the bath.")
+
+    def clear_pretreatments(self):
+        """Remove every pretreatment without clearing the recording."""
+        self.state.antagonist_name = None
+        self.state.antagonist_conc = 0.0
+        self.state.potentiator_name = None
+        self.state.potentiator_conc = 0.0
+        self.log(
+            "Pretreatment cleared. Wash the tissue before the next series. "
+            "Use Full reset for a fresh control series with a new recording."
+        )
+        self._update_pre_hint()
+        self.status_label.setText("No pretreatment is present in the bath.")
 
     def _log_shift(self):
         """Report the apparent EC50 and the direction of the expected shift."""
@@ -387,7 +440,7 @@ class VirtualLabScreen(QWidget):
         self.graph.add_marker("Wash", "#2E7D32")
         self.log("Tissue washed with fresh aerated Frog Ringer solution.")
         self.status_label.setText("Tissue washed. It is ready for the next dose.")
-        self._start_animation(generate_wash_curve(current_absolute_height, 5.0, 52))
+        self._start_animation(generate_wash_curve(current_absolute_height, 5.0, 32))
 
     def full_reset(self):
         reply = QMessageBox.question(
@@ -399,8 +452,8 @@ class VirtualLabScreen(QWidget):
             return
         self._anim_timer.stop()
         self.state.full_reset()
-        self.antag_combo.setCurrentIndex(0)
-        self.potent_combo.setCurrentIndex(0)
+        self.pre_combo.setCurrentIndex(0)
+        self._update_pre_hint()
         self.record_count = 0
         self.organ_bath.set_contraction(0)
         self.organ_bath.clear_drug()
@@ -442,8 +495,8 @@ class VirtualLabScreen(QWidget):
         if self.splitter.orientation() != orientation:
             self.splitter.setOrientation(orientation)
             if compact:
-                self.setMinimumHeight(1280)
-                self.left_scroll.setMinimumHeight(480)
+                self.setMinimumHeight(1040)
+                self.left_scroll.setMinimumHeight(430)
                 self.splitter.setSizes([500, 350, 430])
             else:
                 self.setMinimumHeight(0)

@@ -69,25 +69,103 @@ class OrganBathWidget(QWidget):
         bath_h = max(150.0, h * 0.55)
         bath_h = min(bath_h, h - bath_y - 64.0)
 
-        # Transducer and lever remain clear even on a compact laptop layout.
-        muscle_x = bath_x + bath_w * 0.50
-        lever_y = bath_y - 30
-        lever_half = bath_w * 0.30
-        tilt = self.contraction_pct * 0.07
+        # ------------------------------------------------------------------
+        # Recording lever.
+        #
+        # The lower end of the muscle is tied to a fixed hook. When the muscle
+        # contracts it shortens, so its upper end, the thread and the point of
+        # the lever that the thread is tied to are all drawn DOWNWARD. The
+        # fulcrum sits between that point and the writing point, so the long
+        # arm and its writing point rise. An upward stroke on the paper
+        # therefore means contraction, which is what the kymograph shows.
+        #
+        # The long arm is longer than the short arm, so the movement of the
+        # muscle is magnified before it is written.
+        # ------------------------------------------------------------------
+        muscle_x = bath_x + bath_w * 0.42
+        lever_y = bath_y - 34
+        attach_x = muscle_x
+        pivot_x = muscle_x + bath_w * 0.22
+        paper_w = 22.0
+        paper_x = w - 16.0 - paper_w
+        tip_x = paper_x
+        short_arm = max(18.0, pivot_x - attach_x)
+        long_arm = max(24.0, tip_x - pivot_x)
+        magnification = long_arm / short_arm
+
+        # The thread cannot stretch, so the lever follows the muscle exactly.
+        drop = self.contraction_pct * 0.12
+
+        def lever_y_at(x):
+            return lever_y + drop * (pivot_x - x) / short_arm
+
+        tip_y = lever_y_at(tip_x)
+        attach_y = lever_y_at(attach_x)
+
+        # Paper the writing point bears on.
+        painter.setPen(QPen(QColor("#B9C7D4"), 1))
+        painter.setBrush(QBrush(QColor(255, 255, 255, 235)))
+        paper_top = lever_y - 38
+        paper_h = 66.0
+        painter.drawRoundedRect(QRectF(paper_x, paper_top, paper_w, paper_h),
+                                3, 3)
+        painter.setPen(QPen(QColor("#E3EAF1"), 0.8))
+        rule = paper_top + 8
+        while rule < paper_top + paper_h - 4:
+            painter.drawLine(QPointF(paper_x + 2, rule),
+                             QPointF(paper_x + paper_w - 2, rule))
+            rule += 8
+        # Resting position of the writing point, and the stroke written above it.
+        painter.setPen(QPen(QColor("#9E9E9E"), 1, Qt.DashLine))
+        painter.drawLine(QPointF(paper_x + 1, lever_y),
+                         QPointF(paper_x + paper_w - 1, lever_y))
+        if self.contraction_pct > 0.5:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QBrush(QColor(211, 47, 47, 70)))
+            painter.drawRect(QRectF(paper_x + 4, tip_y,
+                                    paper_w - 8, lever_y - tip_y))
+            painter.setPen(QPen(QColor("#D32F2F"), 1.6))
+            painter.drawLine(QPointF(paper_x + 3, tip_y),
+                             QPointF(paper_x + paper_w - 3, tip_y))
+
+        # Lever arm, drawn through the fulcrum to the writing point.
         painter.setPen(QPen(QColor("#37474F"), 3))
-        painter.drawLine(QPointF(muscle_x - lever_half, lever_y + tilt),
-                         QPointF(muscle_x + lever_half, lever_y - tilt))
+        painter.drawLine(QPointF(attach_x - 13, lever_y_at(attach_x - 13)),
+                         QPointF(tip_x, tip_y))
+
+        # Fulcrum: a stand below the pivot so the lever is clearly supported.
+        painter.setPen(QPen(QColor("#90A4AE"), 2))
+        painter.drawLine(QPointF(pivot_x, lever_y + 4),
+                         QPointF(pivot_x, lever_y + 17))
+        painter.drawLine(QPointF(pivot_x - 7, lever_y + 17),
+                         QPointF(pivot_x + 7, lever_y + 17))
         painter.setPen(QPen(QColor("#263238"), 2))
         painter.setBrush(QBrush(QColor("#B0BEC5")))
-        painter.drawEllipse(QPointF(muscle_x, lever_y), 5, 5)
-        painter.setPen(QPen(QColor("#D32F2F"), 2))
-        painter.drawLine(QPointF(muscle_x + lever_half, lever_y - tilt),
-                         QPointF(muscle_x + lever_half, lever_y - tilt + 10))
+        painter.drawEllipse(QPointF(pivot_x, lever_y), 4.5, 4.5)
 
-        painter.setFont(QFont("Segoe UI", 8))
-        painter.setPen(QColor("#455A64"))
-        painter.drawText(QRectF(6, lever_y - 10, bath_x - 8, 20),
+        # Writing point.
+        painter.setPen(QPen(QColor("#D32F2F"), 2.2))
+        painter.setBrush(QBrush(QColor("#D32F2F")))
+        painter.drawEllipse(QPointF(tip_x, tip_y), 3.0, 3.0)
+
+        # Point where the thread is tied to the short arm.
+        painter.setPen(QPen(QColor("#37474F"), 1.4))
+        painter.setBrush(QBrush(QColor("#ECEFF1")))
+        painter.drawEllipse(QPointF(attach_x, attach_y), 2.6, 2.6)
+
+        painter.setFont(QFont("Segoe UI", 7))
+        painter.setPen(QColor("#607D8B"))
+        painter.drawText(QRectF(4, lever_y - 24, max(10.0, attach_x - 16), 16),
                          Qt.AlignRight | Qt.AlignVCenter, "Lever")
+        painter.drawText(QRectF(pivot_x - 34, lever_y + 18, 68, 14),
+                         Qt.AlignCenter, "fulcrum")
+        painter.drawText(QRectF(paper_x - 14, paper_top - 14,
+                                paper_w + 28, 13),
+                         Qt.AlignCenter, "paper")
+        painter.setPen(QColor("#90A4AE"))
+        painter.drawText(QRectF(pivot_x - 10, lever_y - 26, 90, 14),
+                         Qt.AlignLeft | Qt.AlignVCenter,
+                         f"x{magnification:.1f}")
 
         # Glass chamber.
         glass = QLinearGradient(bath_x, bath_y, bath_x + bath_w, bath_y)
@@ -166,9 +244,11 @@ class OrganBathWidget(QWidget):
             y += 7
 
         # Threads and hooks.
+        # Thread from the upper end of the muscle to the short arm. Both ends
+        # move down together when the muscle shortens.
         painter.setPen(QPen(QColor("#455A64"), 1.5, Qt.DashLine))
         painter.drawLine(QPointF(muscle_x, muscle_top),
-                         QPointF(muscle_x, lever_y + 5))
+                         QPointF(attach_x, attach_y + 3))
         painter.setPen(QPen(QColor("#607D8B"), 2))
         painter.setBrush(Qt.NoBrush)
         painter.drawArc(QRectF(muscle_x - 7, hook_y - 7, 14, 14),
@@ -189,12 +269,11 @@ class OrganBathWidget(QWidget):
         painter.drawText(QRectF(bath_x, bath_y + bath_h + 7, bath_w, 20),
                          Qt.AlignCenter, "Frog Ringer solution with aeration")
 
-        status_y = bath_y - 59
+        # Readouts live below the bath, clear of the lever and its labels.
         painter.setFont(QFont("Segoe UI", 9, QFont.Bold))
         if self.contraction_pct > 0.5:
             painter.setPen(QColor("#B71C1C"))
-            painter.drawText(QRectF(bath_x, status_y, bath_w, 20),
-                             Qt.AlignCenter,
+            painter.drawText(QRectF(8, h - 52, w - 16, 20), Qt.AlignCenter,
                              f"Response {self.contraction_pct:.1f} %")
         if self.is_drug_present:
             painter.setPen(self.drug_color)

@@ -40,6 +40,7 @@ QColor = QtGui.QColor
 QLinearGradient = QtGui.QLinearGradient
 QFont = QtGui.QFont
 QFontDatabase = QtGui.QFontDatabase
+QFontMetrics = QtGui.QFontMetrics
 QPainterPath = QtGui.QPainterPath
 QImage = QtGui.QImage
 QDoubleValidator = QtGui.QDoubleValidator
